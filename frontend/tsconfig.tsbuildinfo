@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/components/authmodal.tsx","./src/components/cartandtrackerpanel.tsx","./src/components/chatpanel.tsx","./src/components/formattedmessage.tsx","./src/components/profiledrawer.tsx","./src/components/tooltracecard.tsx","./src/components/twiggylogo.tsx","./src/lib/api.ts"],"version":"5.9.3"}
