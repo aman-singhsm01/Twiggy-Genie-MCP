@@ -1,16 +1,10 @@
 # Twiggy Genie MCP
 
-[[https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white]](https://www.python.org/)
-[[https://img.shields.io/badge/FastAPI-Async-009688?logo=fastapi&logoColor=white]](https://fastapi.tiangolo.com/)
-[[https://img.shields.io/badge/MCP-Streamable%20HTTP-6366F1]](https://modelcontextprotocol.io/)
-[[https://img.shields.io/badge/Agent-LangGraph%20%2B%20Gemini-F97316]](https://langchain-ai.github.io/langgraph/)
-[[https://img.shields.io/badge/Frontend-React%20%2B%20TS%20%2B%20Vite-3178C6?logo=react&logoColor=white]](https://react.dev/)
-[[https://img.shields.io/badge/Evals-100.0%25%20(30%2F30]-16A34A)](#evaluation-results)
-
-- **Live Web App:** [LIVE_URL]
-- **Remote MCP Endpoint:** `[LIVE_URL]/mcp` *(Streamable HTTP with per-user Bearer token auth)*
+- **Live Web App:** https://twiggy-genie-three-nu.vercel.app
+- **Live Backend API (Health):** https://twiggy-genie-api-kqsi.onrender.com/health
+- **Remote MCP Endpoint:** https://twiggy-genie-api-kqsi.onrender.com/mcp (Streamable HTTP with per-user Bearer token auth)
 - **System Design & Trade-Offs:** [ARCHITECTURE.md](./ARCHITECTURE.md)
-- **Repository:** [GITHUB_REPO_URL]
+- **Repository:** https://github.com/aman-singhsm01/Twiggy-Genie-MCP
 
 ---
 
