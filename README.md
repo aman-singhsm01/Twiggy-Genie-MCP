@@ -3,7 +3,7 @@
 - **Live Web App:** https://twiggy-genie-three-nu.vercel.app
 - **Live Backend API (Health):** https://twiggy-genie-api-kqsi.onrender.com/health
 - **Remote MCP Endpoint:** https://twiggy-genie-api-kqsi.onrender.com/mcp (Streamable HTTP with per-user Bearer token auth)
-- **System Design & Trade-Offs:** [arch](./ARCHITECHTURE.md)
+- **System Design & Trade-Offs:** [ARCHITECHTURE](./ARCHITECHTURE.md)
 - **Repository:** https://github.com/aman-singhsm01/Twiggy-Genie-MCP
 
 ---
