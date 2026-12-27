@@ -81,6 +81,7 @@ export interface OrderState {
   delivery_address: string;
   eta_minutes: number;
   status: OrderStatus;
+  is_group_order?: boolean;
   created_at?: string;
   updated_at: string;
 }
@@ -127,6 +128,8 @@ export interface GroupCartState {
   delivery_fee: number;
   total_amount: number;
   all_ready: boolean;
+  status?: "OPEN" | "ORDERED";
+  order_id?: string | null;
 }
 
 export const SUPPORTED_CITIES = [

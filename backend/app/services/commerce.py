@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
@@ -109,7 +109,12 @@ def _serialize_restaurant(
     }
 
 
-def _serialize_order(order: Order, restaurant_name: str | None = None) -> dict[str, Any]:
+def _serialize_order(
+    order: Order,
+    restaurant_name: str | None = None,
+    *,
+    is_group_order: bool = False,
+) -> dict[str, Any]:
     return {
         "order_id": order.id,
         "user_id": order.user_id,
@@ -120,6 +125,7 @@ def _serialize_order(order: Order, restaurant_name: str | None = None) -> dict[s
         "delivery_address": order.delivery_address,
         "eta_minutes": order.eta_minutes,
         "status": order.status,
+        "is_group_order": is_group_order,
         "created_at": _as_utc(order.created_at).isoformat(),
         "updated_at": _as_utc(order.updated_at).isoformat(),
     }
@@ -533,6 +539,11 @@ async def place_order(
     await db.commit()
     await db.refresh(order)
 
+    # Lock any active group cart hosted by this user for this restaurant as ORDERED
+    from app.services.group_cart import group_cart_store
+
+    locked_group = group_cart_store.mark_ordered_for_host(user.id, restaurant.id, order.id)
+
     event_broker.publish(
         user.id,
         {
@@ -558,40 +569,68 @@ async def place_order(
             step_seconds=simulator_step_seconds,
         )
 
-    return _serialize_order(order, restaurant_name=restaurant.name)
+    return _serialize_order(
+        order,
+        restaurant_name=restaurant.name,
+        is_group_order=locked_group is not None,
+    )
 
 
 async def list_orders(db: AsyncSession, user: User) -> list[dict[str, Any]]:
-    """List all orders belonging strictly to the authenticated user."""
+    """List personal orders and any group orders where the user was a member."""
+    from app.services.group_cart import group_cart_store
+
+    member_order_ids = group_cart_store.get_member_order_ids(user.id)
+    if member_order_ids:
+        condition = or_(Order.user_id == user.id, Order.id.in_(member_order_ids))
+    else:
+        condition = Order.user_id == user.id
+
     stmt = (
         select(Order)
         .options(selectinload(Order.restaurant))
-        .where(Order.user_id == user.id)
+        .where(condition)
         .order_by(Order.created_at.desc())
     )
     result = await db.execute(stmt)
     orders = list(result.scalars().all())
-    return [
-        _serialize_order(o, restaurant_name=o.restaurant.name if o.restaurant else None)
-        for o in orders
-    ]
+
+    serialized: list[dict[str, Any]] = []
+    for o in orders:
+        if o.status == "DELIVERED":
+            group_cart_store.remove_by_order_id(o.id)
+        serialized.append(
+            _serialize_order(
+                o,
+                restaurant_name=o.restaurant.name if o.restaurant else None,
+                is_group_order=group_cart_store.is_group_order(o.id),
+            )
+        )
+    return serialized
 
 
 async def track_order(db: AsyncSession, user: User, order_id: str) -> dict[str, Any]:
-    """Return the latest status and details for a user's order."""
+    """Return the latest status and details for a user's personal or group order."""
+    from app.services.group_cart import group_cart_store
+
+    member_order_ids = group_cart_store.get_member_order_ids(user.id)
     stmt = (
         select(Order)
         .options(selectinload(Order.restaurant))
-        .where(Order.id == order_id, Order.user_id == user.id)
+        .where(Order.id == order_id)
     )
     result = await db.execute(stmt)
     order = result.scalar_one_or_none()
-    if order is None:
+    if order is None or (order.user_id != user.id and order.id not in member_order_ids):
         raise LookupError(f"Order '{order_id}' not found.")
+
+    if order.status == "DELIVERED":
+        group_cart_store.remove_by_order_id(order.id)
 
     return _serialize_order(
         order,
         restaurant_name=order.restaurant.name if order.restaurant else None,
+        is_group_order=group_cart_store.is_group_order(order.id),
     )
 
 
@@ -620,6 +659,10 @@ async def cancel_order(db: AsyncSession, user: User, order_id: str) -> dict[str,
     await db.commit()
     await db.refresh(order)
 
+    from app.services.group_cart import group_cart_store
+
+    group_cart_store.remove_by_order_id(order.id)
+
     order_simulator.cancel_simulation(order.id)
     event_broker.publish(
         user.id,
@@ -635,4 +678,5 @@ async def cancel_order(db: AsyncSession, user: User, order_id: str) -> dict[str,
     return _serialize_order(
         order,
         restaurant_name=order.restaurant.name if order.restaurant else None,
+        is_group_order=group_cart_store.is_group_order(order.id),
     )

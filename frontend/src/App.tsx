@@ -120,6 +120,22 @@ export function App() {
     setIsSpeaking(false);
   }, []);
 
+  const refreshOrders = useCallback(async () => {
+    if (!token) return;
+    try {
+      const orderList = await listOrders(token);
+      setOrders(orderList.orders);
+      if (orderList.orders.length > 0) {
+        const liveOrder = orderList.orders.find(
+          (o) => o.status !== "DELIVERED" && o.status !== "CANCELLED"
+        );
+        setActiveOrder(liveOrder ?? orderList.orders[0]);
+      }
+    } catch {
+      // ignore transient refresh errors
+    }
+  }, [token]);
+
   const hydrateSession = useCallback(async (authToken: string) => {
     try {
       const [me, initialCart, orderList] = await Promise.all([
@@ -198,6 +214,17 @@ export function App() {
           )
         );
 
+        if (evt.status === "DELIVERED" || evt.status === "CANCELLED") {
+          setGroupCart((prev) => {
+            if (prev && prev.order_id === evt.order_id) {
+              window.history.replaceState({}, "", "/");
+              return null;
+            }
+            return prev;
+          });
+          refreshOrders();
+        }
+
         const prevStatus = lastAnnouncedStatusRef.current[evt.order_id];
         if (prevStatus !== evt.status) {
           lastAnnouncedStatusRef.current[evt.order_id] = evt.status;
@@ -218,7 +245,7 @@ export function App() {
     });
 
     return () => controller.abort();
-  }, [token, activeOrder?.order_id, activeOrder?.status]);
+  }, [token, activeOrder?.order_id, activeOrder?.status, refreshOrders]);
 
   const handleAuthenticated = (newToken: string, newUser: UserProfile) => {
     localStorage.setItem(STORAGE_TOKEN_KEY, newToken);
@@ -385,6 +412,13 @@ export function App() {
                 )
               : [updatedOrder, ...prev];
           });
+          if (updatedOrder.is_group_order) {
+            setGroupCart((prev) =>
+              prev
+                ? { ...prev, status: "ORDERED", order_id: updatedOrder.order_id }
+                : prev
+            );
+          }
         },
         onDone: ({ reply }) => {
           const finalText = streamedReply.trim() || (reply || "").trim();
@@ -521,6 +555,7 @@ export function App() {
             token={token}
             user={user}
             cart={cart}
+            orders={orders}
             activeOrder={activeOrder}
             groupCart={groupCart}
             onCartChange={setCart}
@@ -529,7 +564,17 @@ export function App() {
               setOrders((prev) =>
                 prev.map((o) => (o.order_id === updated.order_id ? updated : o))
               );
+              if (updated.status === "CANCELLED") {
+                setGroupCart((prev) => {
+                  if (prev && prev.order_id === updated.order_id) {
+                    window.history.replaceState({}, "", "/");
+                    return null;
+                  }
+                  return prev;
+                });
+              }
             }}
+            onRefreshOrders={refreshOrders}
             onGroupCartChange={setGroupCart}
             onQuickPreviewInChat={() =>
               handleSendMessage(

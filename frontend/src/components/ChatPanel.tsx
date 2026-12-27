@@ -5,9 +5,7 @@ import {
   Mic,
   MicOff,
   Send,
-  Sparkles,
   Square,
-  User,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -55,6 +53,7 @@ interface SpeechRecognitionLike {
   onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
 }
+
 function getTimeOfDayGreeting(): { greeting: string; suggestion: string } {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 11) {
@@ -103,11 +102,16 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const baseInputRef = useRef<string>("");
+  const ignoreVoiceResultRef = useRef<boolean>(false);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      if (recognitionRef.current) {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
     };
   }, []);
 
@@ -124,17 +128,21 @@ export const ChatPanel: React.FC<ChatPanelProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onStopSpeaking();
-    if (isListening) {
-      recognitionRef.current?.stop();
-      setIsListening(false);
+    ignoreVoiceResultRef.current = true;
+    if (recognitionRef.current) {
+      recognitionRef.current.onresult = null;
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
     }
+    setIsListening(false);
+    baseInputRef.current = "";
     const trimmed = input.trim();
     if (!trimmed || isStreaming) return;
     setInput("");
     onSendMessage(trimmed);
   };
 
-const toggleVoiceInput = async () => {
+  const toggleVoiceInput = async () => {
     setVoiceError(null);
     onStopSpeaking();
 
@@ -174,9 +182,11 @@ const toggleVoiceInput = async () => {
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
+    ignoreVoiceResultRef.current = false;
     baseInputRef.current = input.trim();
 
     recognition.onresult = (event) => {
+      if (ignoreVoiceResultRef.current) return;
       const transcript = Array.from(event.results)
         .map((res) => res[0]?.transcript ?? "")
         .join(" ")
@@ -187,13 +197,13 @@ const toggleVoiceInput = async () => {
     };
 
     recognition.onerror = (event) => {
-      const messages: Record<string, string> = {
+      const errorMessages: Record<string, string> = {
         "not-allowed": "Mic blocked — click the lock icon in the address bar and allow Microphone.",
         "audio-capture": "No microphone detected on this device.",
         "no-speech": "Didn't hear anything — click the mic and speak clearly.",
         network: "Speech service network error (use Chrome/Edge with internet access).",
       };
-      setVoiceError(messages[event.error] ?? `Voice error: ${event.error}`);
+      setVoiceError(errorMessages[event.error] ?? `Voice error: ${event.error}`);
       setIsListening(false);
     };
 
@@ -217,8 +227,8 @@ const toggleVoiceInput = async () => {
       <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-orange-50/70 to-white">
         <div className="flex items-center gap-2.5">
           <div className="mx-auto w-fit">
-              <TwiggyLogo className="w-16 h-16 drop-shadow-md" />
-            </div>
+            <TwiggyLogo className="w-16 h-16 drop-shadow-md" />
+          </div>
           <div>
             <h2 className="text-sm font-bold text-slate-900">Twiggy Genie Chat</h2>
             <p className="text-xs text-slate-500">
@@ -327,21 +337,6 @@ const toggleVoiceInput = async () => {
                 className={`flex ${isUser ? "justify-end" : "justify-start"}`}
               >
                 <div
-                  className={`max-w-[85%] space-y-2 ${
-                    isUser
-                      ? "bg-orange-500 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 shadow-xs"
-                      : "bg-stone-50 text-slate-800 rounded-2xl rounded-tl-sm px-4 py-3 border border-slate-200/80"
-                  }`}
-                >
-                  {!isUser && msg.toolTraces && msg.toolTraces.length > 0 && (
-                    <div className="space-y-1.5 mb-2">
-                      {msg.toolTraces.map((trace) => (
-                        <ToolTraceCard key={trace.id} trace={trace} />
-                      ))}
-                    </div>
-                  )}
-
-                  <div
                   className={`max-w-[85%] space-y-2.5 ${
                     isUser
                       ? "bg-gradient-to-br from-orange-500 to-rose-500 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 shadow-sm"
@@ -373,14 +368,14 @@ const toggleVoiceInput = async () => {
                     </div>
                   )}
                 </div>
-                </div>
               </div>
             );
           })
         )}
         <div ref={endRef} />
       </div>
-        {(isListening || voiceError) && (
+
+      {(isListening || voiceError) && (
         <div
           className={`px-4 py-1.5 text-xs font-medium border-t ${
             voiceError
@@ -391,6 +386,7 @@ const toggleVoiceInput = async () => {
           {voiceError ?? "Listening... speak your order now"}
         </div>
       )}
+
       {/* Input Composer */}
       <form
         onSubmit={handleSubmit}
